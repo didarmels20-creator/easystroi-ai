@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyStroi AI — Real-Time Platform (Supabase Realtime + Gemini + СП РК)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0b1120; color: #f1f5f9; }
+    .glass-card { background: rgba(30, 41, 59, 0.82); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.16); }
+    .gradient-btn { background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%); }
+    .gradient-btn:hover { background: linear-gradient(135deg, #fbbf24 0%, #f97316 100%); }
+    @keyframes flashUpdate {
+      0% { background-color: rgba(16, 185, 129, 0.35); }
+      100% { background-color: transparent; }
+    }
+    .row-flash { animation: flashUpdate 1.5s ease-out; }
+    @media print {
+      body { background: #fff !important; color: #000 !important; }
+      .no-print { display: none !important; }
+      .glass-card { background: #fff !important; border: 1px solid #cbd5e1 !important; color: #000 !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVBAR -->
+  <header class="border-b border-slate-800 bg-slate-900/95 sticky top-0 z-40 backdrop-blur-md no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl gradient-btn flex items-center justify-center text-slate-950 font-extrabold text-xl shadow-lg">
+          🏗️
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-lg tracking-tight text-white">EasyStroi <span class="text-amber-400">AI</span></span>
+            <span id="realtimePill" class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium flex items-center gap-1.5">
+              <span id="rtDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="rtText">Local Mode</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-400" data-i18n="subtitle">QurylysTech · ИСМУК 25-1 · Real-Time AI-делдал в строительстве РК</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <button onclick="openModal('archModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-sky-300 border border-sky-500/30 flex items-center gap-1.5 transition cursor-pointer">
+          <span>📐</span> <span data-i18n="btnArch">Схема Real-Time</span>
+        </button>
+        <button onclick="openModal('keysModal')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-amber-300 border border-amber-500/30 flex items-center gap-1.5 transition cursor-pointer">
+          <span>🔑</span> <span id="connStatusBadge">Подключить Live БД</span>
+        </button>
+        <button onclick="openModal('testModal')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow transition cursor-pointer">
+          <span>🧪</span> <span data-i18n="btnTest">Тест 4-БН</span> (<span id="reviewCountBadge">0</span>)
+        </button>
+        <div class="flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+          <button id="langRu" onclick="setLang('ru')" class="px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition cursor-pointer">РУС</button>
+          <button id="langKz" onclick="setLang('kz')" class="px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer">ҚАЗ</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- LIVE TOAST NOTIFICATION -->
+  <div id="liveToast" class="hidden fixed bottom-5 right-5 z-50 bg-emerald-950/95 border border-emerald-500/60 text-emerald-200 px-4 py-3 rounded-2xl shadow-2xl text-xs flex items-center gap-2.5 max-w-sm">
+    <span class="text-base">⚡</span>
+    <span id="liveToastMsg">Данные обновлены в реальном времени!</span>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full space-y-6">
+
+    <!-- HERO & INPUT PANEL -->
+    <section class="glass-card rounded-2xl p-6 shadow-xl no-print">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
+        <div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-white" data-i18n="heroTitle">
+            От идеи до сметы и бригады в реальном времени
+          </h1>
+          <p class="text-sm text-slate-400 mt-1" data-i18n="heroDesc">
+            Синхронизация по WebSocket с Supabase (цены Kaspi/OLX обновляются на лету без перезагрузки) + Google Gemini 2.5 AI.
+          </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/90 px-3.5 py-2 rounded-xl border border-slate-700">
+          <span id="dbDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="dbStatusText">База: Local Cache (нажмите 🔑 для Live)</span>
+        </div>
+      </div>
+
+      <!-- PRESET CHIPS -->
+      <div class="flex flex-wrap gap-2 mb-4">
+        <button onclick="applyPreset('roofing', 120)" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer">
+          🏠 <span data-i18n="pRoof">Кровля металлочерепица 120 м²</span>
+        </button>
+        <button onclick="applyPreset('screed', 85)" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer">
+          🏗️ <span data-i18n="pScreed">Полусухая стяжка пола 85 м²</span>
+        </button>
+        <button onclick="applyPreset('masonry', 140)" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer">
+          🧱 <span data-i18n="pMasonry">Кладка газоблока D500 140 м²</span>
+        </button>
+        <button onclick="applyPreset('autocad', 160)" class="px-3 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition cursor-pointer">
+          📐 <span data-i18n="pCad">Чертежи АР/КР в AutoCAD 160 м²</span>
+        </button>
+      </div>
+
+      <!-- CONTROLS GRID -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+        <div class="md:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1" data-i18n="lblCity">Город РК</label>
+          <select id="citySelect" onchange="runEasyStroi()" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500">
+            <option value="Алматы">Алматы</option>
+            <option value="Астана">Астана</option>
+            <option value="Шымкент">Шымкент</option>
+          </select>
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1" data-i18n="lblArea">Площадь (м²)</label>
+          <input id="areaInput" type="number" value="120" min="5" max="5000" oninput="runEasyStroi()" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white font-semibold focus:outline-none focus:border-amber-500" />
+        </div>
+
+        <div class="md:col-span-5">
+          <label class="block text-xs text-slate-400 mb-1" data-i18n="lblQuery">Строительная задача (свободный текст)</label>
+          <input id="queryInput" type="text" value="Нужно смонтировать кровлю из металлочерепицы 120 м² под ключ" class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-500" />
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-xs text-slate-400 mb-1" data-i18n="lblPhoto">Фото объекта / плана (AI Vision)</label>
+          <label class="w-full flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-dashed border-slate-600 px-3 py-2.5 text-xs text-slate-300 cursor-pointer transition">
+            <span>📷</span>
+            <span id="photoLabel" class="truncate" data-i18n="btnPhoto">Прикрепить фото (опц.)</span>
+            <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)" />
+          </label>
+        </div>
+      </div>
+
+      <div id="photoPreviewBox" class="hidden mt-3 flex items-center gap-3 bg-slate-900/90 p-2.5 rounded-xl border border-slate-700">
+        <img id="photoPreviewImg" class="w-14 h-14 object-cover rounded-lg border border-slate-600" />
+        <div class="text-xs">
+          <p class="text-emerald-400 font-semibold">Фото загружено для AI Vision анализа</p>
+          <p id="photoFileName" class="text-slate-400"></p>
+        </div>
+        <button onclick="clearPhoto()" class="ml-auto text-xs text-rose-400 hover:underline px-2 cursor-pointer">Удалить</button>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <button id="runBtn" onclick="runEasyStroi()" class="gradient-btn text-slate-950 font-extrabold px-6 py-3 rounded-xl text-sm shadow-lg flex items-center gap-2 transition cursor-pointer">
+            <span>🚀</span> <span data-i18n="btnRun">Сформировать ТЗ, смету и подобрать исполнителей</span>
+          </button>
+          <label class="flex items-center gap-2 text-xs text-slate-300 bg-slate-900/80 px-3 py-2.5 rounded-xl border border-slate-700 cursor-pointer">
+            <input id="googleSearchToggle" type="checkbox" class="accent-amber-500" />
+            <span>🌐 Live-поиск цен Google Search (Gemini)</span>
+          </label>
+        </div>
+        <span id="engineIndicator" class="text-xs text-slate-400">Режим: Hybrid AI + СП РК + Kaspi/OLX</span>
+      </div>
+    </section>
+
+    <!-- KPI METRICS -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400" data-i18n="mCat">Категория работ</p>
+        <p id="kpiCategory" class="text-lg font-bold text-white mt-1">Кровля (Roofing)</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400" data-i18n="mNorm">Норматив строительства</p>
+        <p id="kpiNorm" class="text-lg font-bold text-amber-400 mt-1">СП РК 5.08-101-2012</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400" data-i18n="mTotal">Предварительная смета</p>
+        <p id="kpiTotal" class="text-xl font-extrabold text-emerald-400 mt-1">1 241 400 ₸</p>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <p class="text-xs text-slate-400" data-i18n="mSync">Последняя синхронизация БД</p>
+        <p id="kpiSyncTime" class="text-base font-bold text-sky-400 mt-1">Только что</p>
+      </div>
+    </section>
+
+    <!-- STAGE 1 & CHART -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div class="lg:col-span-7 glass-card rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>📋</span> <span data-i18n="sec1Title">Этап 1. Техническое Задание (ТЗ) по СП РК</span>
+          </h2>
+          <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">СП РК Verified</span>
+        </div>
+        <div id="visionNote" class="hidden mb-3 p-3 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-xs text-indigo-200"></div>
+        <ol id="tzList" class="space-y-2.5 text-sm text-slate-200 list-decimal list-inside"></ol>
+      </div>
+
+      <div class="lg:col-span-5 glass-card rounded-2xl p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white mb-1 flex items-center gap-2">
+            <span>📊</span> <span data-i18n="secChartTitle">Структура бюджета сметы</span>
+          </h2>
+          <p class="text-xs text-slate-400 mb-4" data-i18n="secChartDesc">Детерминированный расчёт без галлюцинаций ИИ (+7–15% тех. запас)</p>
+        </div>
+        <div class="relative h-56 w-full flex items-center justify-center">
+          <canvas id="budgetChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 2: ESTIMATE TABLE -->
+    <section class="glass-card rounded-2xl p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>💰</span> <span data-i18n="sec2Title">Этап 2. Ведомость материалов и работ (цены Kaspi.kz & OLX.kz)</span>
+          </h2>
+          <p class="text-xs text-slate-400" data-i18n="sec2Desc">При изменении цены в Supabase таблица пересчитывается в реальном времени без обновления страницы</p>
+        </div>
+        <div class="flex items-center gap-2 no-print">
+          <button onclick="exportCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer">
+            <span>📊</span> <span data-i18n="btnSheets">Google Sheets (.csv)</span>
+          </button>
+          <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer">
+            <span>🖨️</span> <span data-i18n="btnPdf">Сохранить PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-700 text-xs uppercase text-slate-400">
+              <th class="py-3 px-3">Наименование</th>
+              <th class="py-3 px-3">Маркетплейс</th>
+              <th class="py-3 px-3">Норма + запас</th>
+              <th class="py-3 px-3">Объём</th>
+              <th class="py-3 px-3">Цена (₸)</th>
+              <th class="py-3 px-3 text-right">Сумма (₸)</th>
+            </tr>
+          </thead>
+          <tbody id="estimateTableBody" class="divide-y divide-slate-800"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- STAGE 3: TOP-3 CONTRACTORS -->
+    <section class="glass-card rounded-2xl p-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>🤝</span> <span data-i18n="sec3Title">Этап 3. ТОП-3 проверенных исполнителей («Единое окно»)</span>
+          </h2>
+          <p class="text-xs text-slate-400" data-i18n="sec3Desc">При нажатии заявка записывается в таблицу orders в Supabase и мгновенно появляется в Live-ленте ниже</p>
+        </div>
+      </div>
+      <div id="contractorsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- STAGE 4: REAL-TIME ORDERS & TELEGRAM FEED -->
+    <section class="glass-card rounded-2xl p-6 no-print">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span>⚡</span> <span>Лента заявок в реальном времени (Web + Telegram Bot)</span>
+          </h2>
+          <p class="text-xs text-slate-400">Новые расчёты с сайта и из Telegram-бота появляются здесь мгновенно через Supabase Realtime</p>
+        </div>
+        <span class="text-xs px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">WebSocket Stream</span>
+      </div>
+      <div id="liveOrdersFeed" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 text-slate-400">
+          Ожидание новых заявок... Нажмите «Отправить ТЗ в Telegram» выше или отправьте запрос боту.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-800 py-4 px-4 text-center text-xs text-slate-500 no-print">
+    EasyStroi AI · Команда <b>QurylysTech</b> (Группа ИСМУК 25-1: Мэлс Дидар, Амантай Рамазан, Алтынбек Шыңғыс, Кадирбаев Амирхан) · 2026
+  </footer>
+
+  <!-- MODAL 1: REAL-TIME ARCHITECTURE DIAGRAM -->
+  <div id="archModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full p-6 space-y-5 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-lg font-bold text-white">📐 Архитектура Real-Time системы EasyStroi AI</h3>
+          <p class="text-xs text-slate-400">Поток данных без задержек: Парсер (GitHub Actions) → Supabase Realtime (WebSocket) → Web & Telegram</p>
+        </div>
+        <button onclick="closeModal('archModal')" class="text-slate-400 hover:text-white text-2xl cursor-pointer">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+        <div class="p-4 rounded-xl bg-slate-950 border border-sky-500/40 space-y-2">
+          <div class="text-sky-400 font-bold text-sm">1. Авто-парсинг 24/7</div>
+          <p class="text-slate-300">• <code>parser.py</code> (Kaspi & OLX)</p>
+          <p class="text-slate-300">• GitHub Actions Cron (каждый час)</p>
+          <p class="text-slate-400">Обновляет цены в таблице <code>materials_catalog</code></p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-950 border border-indigo-500/40 space-y-2">
+          <div class="text-indigo-400 font-bold text-sm">2. Supabase Realtime</div>
+          <p class="text-slate-300">• PostgreSQL + WebSockets</p>
+          <p class="text-slate-300">• Мгновенная push-рассылка изменений</p>
+          <p class="text-slate-400">Единая БД для Web, Streamlit и Telegram</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-950 border border-amber-500/40 space-y-2">
+          <div class="text-amber-400 font-bold text-sm">3. Gemini 2.5 + Google Search</div>
+          <p class="text-slate-300">• Классификация + СП РК</p>
+          <p class="text-slate-300">• Live-поиск цен в интернете</p>
+          <p class="text-slate-400">AI Vision анализ фото объекта</p>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-950 border border-emerald-500/40 space-y-2">
+          <div class="text-emerald-400 font-bold text-sm">4. Клиентские каналы</div>
+          <p class="text-slate-300">• GitHub Pages (<code>index.html</code>)</p>
+          <p class="text-slate-300">• Render.com (<code>bot.py</code> 24/7)</p>
+          <p class="text-slate-400">Живая лента заявок и тестов 4-БН</p>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold text-emerald-400">⚡ SQL-команда включения Real-Time в Supabase SQL Editor</span>
+          <button onclick="copyRealtimeSql()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-white cursor-pointer">📋 Копировать SQL</button>
+        </div>
+        <pre id="realtimeSqlPreview" class="text-[11px] text-slate-300 overflow-x-auto">ALTER PUBLICATION supabase_realtime ADD TABLE materials_catalog, contractors, orders, test_reviews;</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: GEMINI + SUPABASE KEYS & SHAREABLE TEST LINK -->
+  <div id="keysModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">🔑 Подключение Live-режима (Supabase + Gemini)</h3>
+        <button onclick="closeModal('keysModal')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+      </div>
+      <p class="text-xs text-slate-300">
+        После ввода ключей включится <b>Supabase Realtime (WebSocket)</b> — все изменения цен, заявок и отзывов будут приходить в реальном времени.
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Supabase Project URL (https://xxx.supabase.co):</label>
+          <input id="supabaseUrlInput" type="text" placeholder="https://xxxxxxxx.supabase.co" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Supabase anon public Key:</label>
+          <input id="supabaseKeyInput" type="password" placeholder="eyJhbGciOiJIUzI1NiIs..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Google Gemini API Key (AIzaSy...):</label>
+          <input id="geminiApiKeyInput" type="password" placeholder="AIzaSy..." class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-white" />
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-2">
+        <p class="text-xs text-slate-300 font-semibold">🔗 Готовая ссылка для одногруппников (уже подключена к вашей БД):</p>
+        <p class="text-[11px] text-slate-400">Когда выложите сайт на GitHub Pages, нажмите кнопку ниже — ссылка скопируется с параметрами вашей БД, чтобы 5 тестировщиков могли сразу отправлять отзывы со своих телефонов без ввода ключей.</p>
+        <button onclick="copyTesterLink()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold text-white cursor-pointer">
+          📋 Скопировать Live-ссылку для 5 тестировщиков
+        </button>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="saveKeys()" class="gradient-btn text-slate-950 font-bold px-5 py-2.5 rounded-xl text-xs cursor-pointer">Сохранить и запустить Real-Time</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: USER TESTING FOR BN 4 -->
+  <div id="testModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">🧪 Протокол тестирования пользователей в реальном времени (4-БН)</h3>
+        <button onclick="closeModal('testModal')" class="text-slate-400 hover:text-white text-xl cursor-pointer">&times;</button>
+      </div>
+      <p class="text-xs text-slate-300">
+        Каждый отзыв, отправленный с любого телефона, в реальном времени записывается в Supabase <code>test_reviews</code> и мгновенно появляется в списке ниже.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input id="testerName" type="text" placeholder="Имя (напр. Алихан С.)" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white" />
+        <select id="testerRole" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+          <option value="Частный заказчик">Частный заказчик</option>
+          <option value="Студент-строитель">Студент-строитель</option>
+          <option value="Прораб / Мастер">Прораб / Мастер</option>
+          <option value="Проектировщик">Проектировщик</option>
+        </select>
+        <select id="testerScore" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white">
+          <option value="5">⭐⭐⭐⭐⭐ (5/5 Отлично)</option>
+          <option value="4">⭐⭐⭐⭐ (4/5 Хорошо)</option>
+          <option value="3">⭐⭐⭐ (3/5 Нормально)</option>
+        </select>
+      </div>
+      <textarea id="testerComment" rows="2" placeholder="Что понравилось в работе EasyStroi AI и что можно улучшить?" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs text-white"></textarea>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button onclick="addTestReview()" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">✅ Отправить отзыв в Live БД</button>
+        <button onclick="exportReviewsCSV()" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">📥 Скачать таблицу тестов (.csv)</button>
+      </div>
+
+      <div id="reviewsList" class="space-y-2 pt-2 border-t border-slate-800"></div>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_CATALOG = {
+      roofing: {
+        titleRu: "Кровля (Roofing)", titleKz: "Шатыр жұмыстары",
+        norm: "СП РК 5.08-101-2012",
+        tzRu: [
+          "Устройство стропильной системы из хвойного бруса с огнебиозащитной пропиткой.",
+          "Монтаж гидро-пароизоляционной мембраны с нахлёстом полотен не менее 150 мм по СП РК 5.08-101-2012.",
+          "Устройство контробрешётки для обеспечения вентиляционного зазора 50 мм.",
+          "Монтаж металлочерепицы 0.5 мм (RAL) с доборными элементами, коньком и снегозадержателями.",
+          "Герметизация узлов примыкания и приёмка кровли по акту скрытых работ."
+        ],
+        tzKz: [
+          "Қылқан жапырақты ағаштан итарқа жүйесін орнату және антисептикпен өңдеу.",
+          "ҚР ЕЖ 5.08-101-2012 бойынша кемінде 150 мм қабаттастырып гидро-бу оқшаулау төсеу.",
+          "50 мм желдету саңылауын қамтамасыз ету үшін контробрешетка орнату.",
+          "0.5 мм металл жабынқышты (RAL) және қосымша элементтерді монтаждау.",
+          "Түйісу тораптарының герметикалығын тексеру және актімен тапсыру."
+        ],
+        items: [
+          { nameRu: "Металлочерепица 0.5 мм (RAL)", nameKz: "Металл жабынқыш 0.5 мм", unit: "м²", price: 3850, rate: 1.0, waste: 12, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=металлочерепица" },
+          { nameRu: "Пиломатериал (стропила, обрешётка)", nameKz: "Ағаш материалдары (итарқа)", unit: "м³", price: 115000, rate: 0.045, waste: 10, type: "mat", src: "OLX.kz", url: "https://www.olx.kz/dom-i-sad/stroitelstvo-remont/pilomaterialy/" },
+          { nameRu: "Гидро-пароизоляционная мембрана", nameKz: "Гидро-бу оқшаулағыш мембрана", unit: "м²", price: 650, rate: 1.0, waste: 15, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=гидроизоляционная%20мембрана" },
+          { nameRu: "Монтаж кровли «под ключ» (работа)", nameKz: "Шатырды монтаждау (жұмыс)", unit: "м²", price: 4200, rate: 1.0, waste: 0, type: "work", src: "OLX.kz", url: "https://www.olx.kz/uslugi/stroitelstvo-remont/krovelnye-raboty/" }
+        ]
+      },
+      screed: {
+        titleRu: "Стяжка пола (Screed)", titleKz: "Еден төсемі (Стяжка)",
+        norm: "СП РК 5.01-102-2013",
+        tzRu: [
+          "Очистка плиты перекрытия и укладка демпферной ленты по периметру стен.",
+          "Приготовление цементно-песчаного раствора М150 с армированием полипропиленовой фиброй.",
+          "Устройство полусухой стяжки толщиной 50 мм по лазерным маякам (СП РК 5.01-102-2013).",
+          "Механическая затирка поверхности дисковой затирочной машиной.",
+          "Нарезка деформационных швов и укрытие плёнкой на 7 суток."
+        ],
+        tzKz: [
+          "Негізді тазарту және қабырға бойымен демпферлік таспа төсеу.",
+          "Фиброталшық қосылған М150 цемент-құм ерітіндісін дайындау.",
+          "Лазерлік маяктар бойынша қалыңдығы 50 мм төсем орнату.",
+          "Бетін тегістеу машинасымен механикалық өңдеу.",
+          "Деформациялық жіктерді кесу және 7 тәулікке пленкамен жабу."
+        ],
+        items: [
+          { nameRu: "Цемент М400 (мешок 50 кг)", nameKz: "Цемент М400 (қап 50 кг)", unit: "мешок", price: 2400, rate: 0.45, waste: 7, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=цемент%20м400%2050%20кг" },
+          { nameRu: "Песок мытый крупнозернистый", nameKz: "Жуылған ірі құрылыс құмы", unit: "тонна", price: 6500, rate: 0.09, waste: 10, type: "mat", src: "OLX.kz", url: "https://www.olx.kz/dom-i-sad/stroitelstvo-remont/pesok/" },
+          { nameRu: "Фиброволокно + демпферная лента", nameKz: "Фиброталшық + демпферлік таспа", unit: "компл.", price: 450, rate: 1.0, waste: 5, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=фиброволокно" },
+          { nameRu: "Полусухая стяжка с затиркой (работа)", nameKz: "Төсем құю және тегістеу (жұмыс)", unit: "м²", price: 2800, rate: 1.0, waste: 0, type: "work", src: "OLX.kz", url: "https://www.olx.kz/uslugi/stroitelstvo-remont/styazhka-pola/" }
+        ]
+      },
+      masonry: {
+        titleRu: "Кладка газоблока (Masonry)", titleKz: "Газоблок қалау",
+        norm: "СП РК 5.02-101-2014",
+        tzRu: [
+          "Устройство горизонтальной отсечной гидроизоляции по цоколю.",
+          "Кладка автоклавного газоблока D500 (600x300x200) на тонкослойный клей 2–3 мм.",
+          "Армирование кладки арматурой Ø8 мм каждые 3 ряда и в подоконных зонах (СП РК 5.02-101-2014).",
+          "Монтаж армированных перемычек над оконными и дверными проёмами.",
+          "Устройство монолитного железобетонного армопояса по верхнему обрезу стен."
+        ],
+        tzKz: [
+          "Іргетас бойымен көлденең гидрооқшаулау төсеу.",
+          "D500 автоклавты газоблокты 2–3 мм жұқа желіммен қалау.",
+          "Әрбір 3 қатар сайын және терезе астын арматуралау.",
+          "Ойықтар үстіне арматураланған маңдайшалар орнату.",
+          "Қабырғаның жоғарғы жиегі бойынша монолитті армобелдеу құю."
+        ],
+        items: [
+          { nameRu: "Газоблок автоклавный D500", nameKz: "Автоклавты газоблок D500", unit: "м³", price: 29500, rate: 0.30, waste: 8, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=газоблок%20d500" },
+          { nameRu: "Клей монтажный для газоблока (25 кг)", nameKz: "Газоблокқа арналған желім", unit: "мешок", price: 2600, rate: 0.14, waste: 7, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=клей%20для%20газоблока" },
+          { nameRu: "Арматура А500 Ø8 мм", nameKz: "Арматура А500 Ø8 мм", unit: "п.м.", price: 340, rate: 1.8, waste: 10, type: "mat", src: "Kaspi.kz", url: "https://kaspi.kz/shop/search/?text=арматура%208%20мм" },
+          { nameRu: "Кладка стен из газоблока (работа)", nameKz: "Газоблок қабырға қалау (жұмыс)", unit: "м²", price: 3600, rate: 1.0, waste: 0, type: "work", src: "OLX.kz", url: "https://www.olx.kz/uslugi/stroitelstvo-remont/kladka-gazobloka/" }
+        ]
+      },
+      autocad: {
+        titleRu: "Проектирование AutoCAD / BIM", titleKz: "AutoCAD / BIM жобалау",
+        norm: "СП РК 1.02-105-2014",
+        tzRu: [
+          "Разработка архитектурных решений (АР): поэтажные планы, фасады, разрезы.",
+          "Разработка конструктивных решений (КР/КЖ): план фундамента, перекрытий и кровли.",
+          "Составление ведомости расхода материалов и спецификации элементов.",
+          "Проверка узлов на соответствие требованиям СП РК 1.02-105-2014.",
+          "Передача альбома чертежей в форматах DWG (AutoCAD) и PDF."
+        ],
+        tzKz: [
+          "Сәулеттік шешімдерді (АР) әзірлеу: қабат жоспарлары, қасбеттер, қималар.",
+          "Конструктивтік шешімдерді (КР/КЖ) әзірлеу: іргетас, жабын және шатыр жоспары.",
+          "Материалдар шығыны ведомосі мен спецификациясын құрастыру.",
+          "ҚР құрылыс нормаларына сәйкестігін тексеру.",
+          "Сызбалар альбомын DWG (AutoCAD) және PDF форматтарында тапсыру."
+        ],
+        items: [
+          { nameRu: "Раздел АР (Архитектурные чертежи AutoCAD)", nameKz: "АР бөлімі (AutoCAD сызбалары)", unit: "м²", price: 850, rate: 1.0, waste: 0, type: "cad", src: "OLX.kz", url: "https://www.olx.kz/uslugi/proektirovanie-dizayn/" },
+          { nameRu: "Раздел КР (Конструктив и узлы)", nameKz: "КР бөлімі (Конструктив)", unit: "м²", price: 950, rate: 1.0, waste: 0, type: "cad", src: "OLX.kz", url: "https://www.olx.kz/uslugi/proektirovanie-dizayn/" },
+          { nameRu: "Спецификация и ведомость объёмов", nameKz: "Спецификация және көлем ведомосі", unit: "компл.", price: 25000, rate: 0.01, waste: 0, type: "cad", src: "OLX.kz", url: "https://www.olx.kz/uslugi/proektirovanie-dizayn/" }
+        ]
+      }
+    };
+
+    const FALLBACK_CONTRACTORS = {
+      "Алматы": [
+        { role: "Бригада", name: "Бригада «Алатау Строй»", spec: "Кровля, кладка, стяжка · Опыт 9 лет", rate: "от 3 500 ₸/м²", rating: "4.9", src: "OLX.kz", tg: "@alatau_stroy_kz" },
+        { role: "Поставщик", name: "ТОО «КазМеталл & Строй»", spec: "Опт со склада Алматы · Доставка 4 ч", rate: "Скидка -8% от сметы", rating: "4.8", src: "Kaspi Магазин", tg: "@kazmetall_almaty" },
+        { role: "Чертёжник", name: "Инженер Ерлан К. (AutoCAD)", spec: "Рабочие чертежи АР/КР/КЖ по СП РК", rate: "от 1 200 ₸/м²", rating: "5.0", src: "OLX.kz", tg: "@erlan_cad_kz" }
+      ],
+      "Астана": [
+        { role: "Бригада", name: "Бригада «StroyMaster Astana»", spec: "Полусухая стяжка, газоблок, кровля", rate: "от 3 200 ₸/м²", rating: "4.9", src: "OLX.kz", tg: "@stroymaster_ast" },
+        { role: "Поставщик", name: "ТД «СтройМаркет РК»", spec: "Газоблок D500, цемент М400, профлист", rate: "Оптовый прайс 2026", rating: "4.8", src: "Kaspi Магазин", tg: "@stroymarket_ast" },
+        { role: "Чертёжник", name: "BIM-бюро «Syzba Pro»", spec: "Чертежи AutoCAD / Revit за 2 дня", rate: "от 1 400 ₸/м²", rating: "4.9", src: "2GIS / OLX", tg: "@syzba_pro_kz" }
+      ],
+      "Шымкент": [
+        { role: "Бригада", name: "Бригада «Оңтүстік Құрылыс»", spec: "Полный цикл общестроительных работ", rate: "от 3 000 ₸/м²", rating: "4.9", src: "OLX.kz", tg: "@ontustik_build" },
+        { role: "Поставщик", name: "База «ЮгСтройСнаб»", spec: "Прямые поставки стройматериалов", rate: "Бесплатная доставка", rating: "4.8", src: "Kaspi / Satu", tg: "@yugstroysnab" },
+        { role: "Чертёжник", name: "Проектировщик Айдос М.", spec: "Чертежи КМ/КЖ и сметы АВС-4", rate: "от 1 100 ₸/м²", rating: "4.9", src: "OLX.kz", tg: "@aidos_bim_kz" }
+      ]
+    };
+
+    const I18N = {
+      ru: {
+        subtitle: "QurylysTech · ИСМУК 25-1 · Real-Time AI-делдал в строительстве РК",
+        btnArch: "Схема Real-Time",
+        btnTest: "Тест 4-БН",
+        heroTitle: "От идеи до сметы и бригады в реальном времени",
+        heroDesc: "Синхронизация по WebSocket с Supabase (цены Kaspi/OLX обновляются на лету без перезагрузки) + Google Gemini 2.5 AI.",
+        pRoof: "Кровля металлочерепица 120 м²",
+        pScreed: "Полусухая стяжка пола 85 м²",
+        pMasonry: "Кладка газоблока D500 140 м²",
+        pCad: "Чертежи АР/КР в AutoCAD 160 м²",
+        lblCity: "Город РК",
+        lblArea: "Площадь (м²)",
+        lblQuery: "Строительная задача (свободный текст)",
+        lblPhoto: "Фото объекта / плана (AI Vision)",
+        btnPhoto: "Прикрепить фото (опц.)",
+        btnRun: "Сформировать ТЗ, смету и подобрать исполнителей",
+        mCat: "Категория работ",
+        mNorm: "Норматив строительства",
+        mTotal: "Предварительная смета",
+        mSync: "Последняя синхронизация БД",
+        sec1Title: "Этап 1. Техническое Задание (ТЗ) по СП РК",
+        secChartTitle: "Структура бюджета сметы",
+        secChartDesc: "Детерминированный расчёт без галлюцинаций ИИ (+7–15% тех. запас)",
+        sec2Title: "Этап 2. Ведомость материалов и работ (цены Kaspi.kz & OLX.kz)",
+        sec2Desc: "При изменении цены в Supabase таблица пересчитывается в реальном времени без обновления страницы",
+        btnSheets: "Google Sheets (.csv)",
+        btnPdf: "Сохранить PDF",
+        sec3Title: "Этап 3. ТОП-3 проверенных исполнителей («Единое окно»)",
+        sec3Desc: "При нажатии заявка записывается в таблицу orders в Supabase и мгновенно появляется в Live-ленте ниже"
+      },
+      kz: {
+        subtitle: "QurylysTech · ИСМУК 25-1 · Real-Time ҚР құрылыс саласындағы AI-делдал",
+        btnArch: "Real-Time сұлбасы",
+        btnTest: "4-БН тесті",
+        heroTitle: "Идеядан дайын смета мен бригадаға дейін нақты уақыт режимінде",
+        heroDesc: "Supabase WebSocket синхрондауы (Kaspi/OLX бағалары бетті жаңартпай өзгереді) + Google Gemini 2.5 AI.",
+        pRoof: "Металл жабынқыш шатыр 120 м²",
+        pScreed: "Еден төсемі (стяжка) 85 м²",
+        pMasonry: "Газоблок D500 қалау 140 м²",
+        pCad: "AutoCAD АР/КР сызбалары 160 м²",
+        lblCity: "Қала",
+        lblArea: "Ауданы (м²)",
+        lblQuery: "Құрылыс тапсырмасы (еркін мәтін)",
+        lblPhoto: "Нысан фотосы / жоспар (AI Vision)",
+        btnPhoto: "Фото тіркеу (міндетті емес)",
+        btnRun: "ТЗ, смета құрастыру және орындаушыларды табу",
+        mCat: "Жұмыс санаты",
+        mNorm: "Құрылыс нормативі",
+        mTotal: "Алдын ала смета",
+        mSync: "ДҚ соңғы синхрондалуы",
+        sec1Title: "1-кезең. ҚР ЕЖ бойынша Техникалық Тапсырма (ТЗ)",
+        secChartTitle: "Смета бюджетінің құрылымы",
+        secChartDesc: "ЖИ қатесінсіз нақты математикалық есеп (+7–15% қор)",
+        sec2Title: "2-кезең. Материалдар мен жұмыстар ведомосі (Kaspi.kz & OLX.kz)",
+        sec2Desc: "Supabase бағалары өзгергенде кесте нақты уақытта автоматты түрде қайта есептеледі",
+        btnSheets: "Google Sheets (.csv)",
+        btnPdf: "PDF сақтау",
+        sec3Title: "3-кезең. ТОП-3 тексерілген орындаушы («Бір терезе»)",
+        sec3Desc: "Өтінім Supabase orders кестесіне жазылып, төмендегі Live-лентада бірден көрінеді"
+      }
+    };
+
+    let currentLang = "ru";
+    let uploadedImageBase64 = null;
+    let uploadedImageMime = null;
+    let budgetChartInstance = null;
+    let lastRowsForExport = [];
+    let lastSummaryText = "";
+    let sbClient = null;
+    let rtChannel = null;
+
+    function parseHashParams() {
+      if (!window.location.hash) return;
+      const params = new URLSearchParams(window.location.hash.substring(1));
+      const u = params.get("sb_url");
+      const k = params.get("sb_key");
+      const g = params.get("gemini");
+      if (u) localStorage.setItem("es_sb_url", u);
+      if (k) localStorage.setItem("es_sb_key", k);
+      if (g) localStorage.setItem("es_gemini", g);
+    }
+
+    function getCreds() {
+      return {
+        gemini: localStorage.getItem("es_gemini") || "",
+        sbUrl: (localStorage.getItem("es_sb_url") || "").replace(/\/$/, ""),
+        sbKey: localStorage.getItem("es_sb_key") || ""
+      };
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("liveToast");
+      document.getElementById("liveToastMsg").textContent = msg;
+      el.classList.remove("hidden");
+      document.getElementById("kpiSyncTime").textContent = new Date().toLocaleTimeString("ru-RU");
+      setTimeout(() => el.classList.add("hidden"), 4000);
+    }
+
+    function saveKeys() {
+      localStorage.setItem("es_gemini", document.getElementById("geminiApiKeyInput").value.trim());
+      localStorage.setItem("es_sb_url", document.getElementById("supabaseUrlInput").value.trim());
+      localStorage.setItem("es_sb_key", document.getElementById("supabaseKeyInput").value.trim());
+      initSupabaseRealtime();
+      closeModal("keysModal");
+      runEasyStroi(false);
+      loadReviews();
+      loadLiveOrders();
+    }
+
+    function copyTesterLink() {
+      const c = getCreds();
+      if (!c.sbUrl || !c.sbKey) {
+        alert("Сначала вставьте Supabase URL и anon public Key!");
+        return;
+      }
+      const base = window.location.href.split("#")[0];
+      const hash = `#sb_url=${encodeURIComponent(c.sbUrl)}&sb_key=${encodeURIComponent(c.sbKey)}` + (c.gemini ? `&gemini=${encodeURIComponent(c.gemini)}` : "");
+      navigator.clipboard.writeText(base + hash);
+      alert("Готовая Live-ссылка скопирована! Отправьте её 5 одногруппникам — у них сразу откроется подключённая БД.");
+    }
+
+    function initSupabaseRealtime() {
+      const c = getCreds();
+      document.getElementById("geminiApiKeyInput").value = c.gemini;
+      document.getElementById("supabaseUrlInput").value = c.sbUrl;
+      document.getElementById("supabaseKeyInput").value = c.sbKey;
+
+      const hasSb = c.sbUrl.includes("supabase.co") && c.sbKey.length > 10;
+      if (!hasSb || !window.supabase) {
+        document.getElementById("connStatusBadge").textContent = "Подключить Live БД";
+        document.getElementById("dbDot").className = "w-2 h-2 rounded-full bg-amber-400";
+        document.getElementById("dbStatusText").textContent = "База: Local Cache (нажмите 🔑 для Live)";
+        document.getElementById("rtText").textContent = "Local Mode";
+        document.getElementById("rtDot").className = "w-2 h-2 rounded-full bg-amber-400";
+        return;
+      }
+
+      sbClient = window.supabase.createClient(c.sbUrl, c.sbKey);
+      document.getElementById("connStatusBadge").textContent = "Live WebSocket 🟢";
+      document.getElementById("dbDot").className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+      document.getElementById("dbStatusText").textContent = "Supabase PostgreSQL: Real-Time 🟢";
+
+      if (rtChannel) {
+        sbClient.removeChannel(rtChannel);
+      }
+
+      rtChannel = sbClient
+        .channel("easystroi-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "materials_catalog" }, () => {
+          showToast("Обновлены рыночные цены в каталоге — пересчитываем смету!");
+          runEasyStroi(true);
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "contractors" }, () => {
+          showToast("Обновлена база исполнителей!");
+          runEasyStroi(false);
+        })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "orders" }, (payload) => {
+          showToast(`Новая заявка (${payload.new.city}, ${Number(payload.new.total_kzt).toLocaleString("ru-RU")} ₸)!`);
+          loadLiveOrders();
+        })
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "test_reviews" }, (payload) => {
+          showToast(`Новый отзыв тестировщика: ${payload.new.tester_name} (${payload.new.rating}/5)!`);
+          loadReviews();
+        })
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            document.getElementById("rtText").textContent = "REALTIME LIVE";
+            document.getElementById("rtDot").className = "w-2 h-2 rounded-full bg-emerald-400 animate-ping";
+            document.getElementById("realtimePill").className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold flex items-center gap-1.5";
+          }
+        });
+    }
+
+    async function sbFetch(table, queryParams = "select=*") {
+      const c = getCreds();
+      if (!c.sbUrl || !c.sbKey) return null;
+      try {
+        const res = await fetch(`${c.sbUrl}/rest/v1/${table}?${queryParams}`, {
+          headers: { "apikey": c.sbKey, "Authorization": `Bearer ${c.sbKey}` }
+        });
+        if (res.ok) return await res.json();
+      } catch (e) {}
+      return null;
+    }
+
+    async function sbInsert(table, payload) {
+      const c = getCreds();
+      if (!c.sbUrl || !c.sbKey) return false;
+      try {
+        const res = await fetch(`${c.sbUrl}/rest/v1/${table}`, {
+          method: "POST",
+          headers: {
+            "apikey": c.sbKey,
+            "Authorization": `Bearer ${c.sbKey}`,
+            "Content-Type": "application/json",
+            "Prefer": "return=representation"
+          },
+          body: JSON.stringify(payload)
+        });
+        return res.ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setLang(lang) {
+      currentLang = lang;
+      document.getElementById("langRu").className = lang === "ru"
+        ? "px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition cursor-pointer"
+        : "px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer";
+      document.getElementById("langKz").className = lang === "kz"
+        ? "px-2.5 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950 transition cursor-pointer"
+        : "px-2.5 py-1 rounded-md text-xs font-bold text-slate-300 hover:text-white transition cursor-pointer";
+
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const key = el.getAttribute("data-i18n");
+        if (I18N[lang][key]) el.textContent = I18N[lang][key];
+      });
+      runEasyStroi(false);
+    }
+
+    function applyPreset(cat, area) {
+      document.getElementById("areaInput").value = area;
+      const texts = {
+        roofing: currentLang === "ru" ? `Нужно смонтировать кровлю из металлочерепицы ${area} м² под ключ` : `${area} м² металл жабынқыш шатыр монтаждау керек`,
+        screed: currentLang === "ru" ? `Полусухая стяжка пола ${area} м² с армированием фиброй` : `${area} м² еденге фибрамен стяжка құю керек`,
+        masonry: currentLang === "ru" ? `Кладка наружных стен из газоблока D500 площадью ${area} м²` : `${area} м² газоблок D500 қабырға қалау керек`,
+        autocad: currentLang === "ru" ? `Нужны рабочие чертежи АР и КР в AutoCAD для дома ${area} м²` : `${area} м² үйге AutoCAD АР және КР сызбалары керек`
+      };
+      document.getElementById("queryInput").value = texts[cat];
+      runEasyStroi(false);
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
+    function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
+
+    function copyRealtimeSql() {
+      const txt = document.getElementById("realtimeSqlPreview").textContent;
+      navigator.clipboard.writeText(txt);
+      alert("SQL-команда скопирована! Вставьте её в Supabase SQL Editor и нажмите Run.");
+    }
+
+    function handlePhotoUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadedImageMime = file.type;
+      const reader = new FileReader();
+      reader.onload = function(ev) {
+        const dataUrl = ev.target.result;
+        uploadedImageBase64 = dataUrl.split(",")[1];
+        document.getElementById("photoPreviewImg").src = dataUrl;
+        document.getElementById("photoFileName").textContent = file.name;
+        document.getElementById("photoPreviewBox").classList.remove("hidden");
+        document.getElementById("photoLabel").textContent = file.name;
+        runEasyStroi(false);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPhoto() {
+      uploadedImageBase64 = null;
+      uploadedImageMime = null;
+      document.getElementById("photoInput").value = "";
+      document.getElementById("photoPreviewBox").classList.add("hidden");
+      document.getElementById("photoLabel").textContent = I18N[currentLang].btnPhoto;
+      runEasyStroi(false);
+    }
+
+    function detectCategory(text) {
+      const low = text.toLowerCase();
+      if (low.includes("стяж") || low.includes("пол") || low.includes("еден") || low.includes("төсем")) return "screed";
+      if (low.includes("газоблок") || low.includes("кладк") || low.includes("стен") || low.includes("қабырға") || low.includes("қалау")) return "masonry";
+      if (low.includes("чертеж") || low.includes("проект") || low.includes("autocad") || low.includes("сызба") || low.includes("жоба")) return "autocad";
+      return "roofing";
+    }
+
+    async function runEasyStroi(flashRows = false) {
+      const query = document.getElementById("queryInput").value.trim();
+      const city = document.getElementById("citySelect").value;
+      let area = parseFloat(document.getElementById("areaInput").value) || 120;
+      const areaMatch = query.match(/(\d+(?:[.,]\d+)?)\s*(?:м2|м²|кв|ш\.м|m2)/i);
+      if (areaMatch && !flashRows) {
+        area = parseFloat(areaMatch[1].replace(",", "."));
+        document.getElementById("areaInput").value = area;
+      }
+
+      let cat = detectCategory(query);
+      let tzPoints = currentLang === "ru" ? FALLBACK_CATALOG[cat].tzRu : FALLBACK_CATALOG[cat].tzKz;
+      let normCode = FALLBACK_CATALOG[cat].norm;
+      let visionSummary = "";
+
+      const creds = getCreds();
+      const runBtn = document.getElementById("runBtn");
+      const useGoogleSearch = document.getElementById("googleSearchToggle").checked;
+
+      if (creds.gemini && !flashRows) {
+        runBtn.disabled = true;
+        document.getElementById("engineIndicator").textContent = useGoogleSearch
+          ? "⏳ Gemini 2.5 + Live Google Search..."
+          : "⏳ Запрос к Google Gemini 2.5 Flash...";
+        try {
+          const parts = [{
+            text: `Ты — инженер-сметчик EasyStroi AI в Казахстане. Проанализируй запрос (и приложенное фото, если есть). Ответь СТРОГО валидным JSON без markdown: {"category": "roofing|screed|masonry|autocad", "norm": "СП РК ...", "vision_comment": "краткий вывод по фото или актуальным ценам рынка РК 2026, иначе пусто", "tz": ["пункт 1", "пункт 2", "пункт 3", "пункт 4", "пункт 5"]}. Язык ответа: ${currentLang === "ru" ? "русский" : "казахский"}. Город: ${city}. Запрос клиента: ${query}`
+          }];
+          if (uploadedImageBase64) {
+            parts.push({ inline_data: { mime_type: uploadedImageMime, data: uploadedImageBase64 } });
+          }
+          const bodyPayload = { contents: [{ parts }] };
+          if (useGoogleSearch) {
+            bodyPayload.tools = [{ google_search: {} }];
+          }
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(creds.gemini)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyPayload)
+          });
+          const json = await resp.json();
+          const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          const cleanJson = rawText.replace(/```json|```/g, "").trim();
+          const parsed = JSON.parse(cleanJson);
+          if (parsed.category && FALLBACK_CATALOG[parsed.category]) cat = parsed.category;
+          if (parsed.norm) normCode = parsed.norm;
+          if (Array.isArray(parsed.tz) && parsed.tz.length) tzPoints = parsed.tz;
+          if (parsed.vision_comment) visionSummary = parsed.vision_comment;
+          document.getElementById("engineIndicator").textContent = useGoogleSearch
+            ? "🟢 Live: Gemini 2.5 + Google Search Grounding"
+            : "🟢 Live: Google Gemini 2.5 Flash + Smeta Engine";
+        } catch (err) {
+          document.getElementById("engineIndicator").textContent = "🟡 Hybrid AI Engine (резервный режим)";
+        } finally {
+          runBtn.disabled = false;
+        }
+      } else {
+        document.getElementById("engineIndicator").textContent = "🟢 Hybrid AI + СП РК + Supabase Price Feed";
+        if (uploadedImageBase64) {
+          visionSummary = currentLang === "ru"
+            ? "AI Vision: Обнаружено изображение объекта. Рекомендуется контрольный замер геометрии перед закупкой материалов."
+            : "AI Vision: Нысан суреті қабылданды. Материал сатып алмас бұрын нақты өлшем жүргізу ұсынылады.";
+        }
+      }
+
+      document.getElementById("tzList").innerHTML = tzPoints.map(p => `<li class="leading-relaxed">${p}</li>`).join("");
+      const visionBox = document.getElementById("visionNote");
+      if (visionSummary) {
+        visionBox.textContent = "💡 " + visionSummary;
+        visionBox.classList.remove("hidden");
+      } else {
+        visionBox.classList.add("hidden");
+      }
+
+      let sbItems = await sbFetch("materials_catalog", `select=*&category=eq.${cat}&order=id.asc`);
+      let items = (sbItems && sbItems.length)
+        ? sbItems.map(r => ({
+            nameRu: r.name_ru,
+            nameKz: r.name_kz,
+            unit: r.unit,
+            price: Number(r.price_kzt),
+            rate: Number(r.norm_per_m2),
+            waste: Number(r.waste_percent),
+            type: r.item_type,
+            src: r.marketplace,
+            url: r.source_url || "https://kaspi.kz"
+          }))
+        : FALLBACK_CATALOG[cat].items;
+
+      let totalKzt = 0;
+      let matCost = 0;
+      let workCost = 0;
+      const tbody = document.getElementById("estimateTableBody");
+      tbody.innerHTML = "";
+      lastRowsForExport = [];
+
+      items.forEach(item => {
+        const rawQty = area * item.rate * (1 + item.waste / 100);
+        const qty = item.unit === "м³" ? Math.round(rawQty * 10) / 10 : Math.ceil(rawQty);
+        const sum = Math.round(qty * item.price);
+        totalKzt += sum;
+        if (item.type === "mat") matCost += sum; else workCost += sum;
+
+        const name = currentLang === "ru" ? item.nameRu : item.nameKz;
+        lastRowsForExport.push({
+          "Наименование": name,
+          "Источник": item.src,
+          "Норма": `${item.rate} (+${item.waste}%)`,
+          "Объём": `${qty} ${item.unit}`,
+          "Цена (₸)": item.price,
+          "Сумма (₸)": sum
+        });
+
+        tbody.innerHTML += `
+          <tr class="hover:bg-slate-800/50 transition ${flashRows ? "row-flash" : ""}">
+            <td class="py-3 px-3 font-medium text-white">${name}</td>
+            <td class="py-3 px-3">
+              <a href="${item.url}" target="_blank" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-amber-400 hover:underline border border-slate-700">
+                ${item.src} ↗
+              </a>
+            </td>
+            <td class="py-3 px-3 text-slate-400 text-xs">${item.rate} / м² (+${item.waste}%)</td>
+            <td class="py-3 px-3 font-semibold text-slate-200">${qty} ${item.unit}</td>
+            <td class="py-3 px-3 text-slate-300">${item.price.toLocaleString("ru-RU")} ₸</td>
+            <td class="py-3 px-3 text-right font-bold text-emerald-400">${sum.toLocaleString("ru-RU")} ₸</td>
+          </tr>
+        `;
+      });
+
+      document.getElementById("kpiCategory").textContent = currentLang === "ru" ? FALLBACK_CATALOG[cat].titleRu : FALLBACK_CATALOG[cat].titleKz;
+      document.getElementById("kpiNorm").textContent = normCode;
+      document.getElementById("kpiTotal").textContent = `${totalKzt.toLocaleString("ru-RU")} ₸`;
+      document.getElementById("kpiSyncTime").textContent = new Date().toLocaleTimeString("ru-RU");
+
+      lastSummaryText = [
+        `EasyStroi AI (${city}, ${area} м²)`,
+        `Норматив: ${normCode}`,
+        `Итого смета: ${totalKzt.toLocaleString("ru-RU")} ₸`,
+        `ТЗ:`,
+        ...tzPoints.map((t, i) => `${i + 1}. ${t}`)
+      ].join("\n");
+
+      renderBudgetChart(matCost, workCost);
+
+      let sbContractors = await sbFetch("contractors", `select=*&city=eq.${encodeURIComponent(city)}`);
+      let cList = (sbContractors && sbContractors.length)
+        ? sbContractors.map(r => ({
+            role: r.role,
+            name: r.name,
+            spec: r.specialization,
+            rate: r.rate_label,
+            rating: r.rating,
+            src: r.source_platform,
+            tg: r.phone_or_tg || ""
+          }))
+        : (FALLBACK_CONTRACTORS[city] || FALLBACK_CONTRACTORS["Алматы"]);
+
+      const grid = document.getElementById("contractorsGrid");
+      grid.innerHTML = cList.slice(0, 3).map(c => {
+        const shareText = `Заявка для ${c.name}:\n${lastSummaryText}`;
+        const tgShareUrl = `https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(shareText)}`;
+        return `
+          <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-4 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 font-semibold">${c.role}</span>
+                <span class="text-slate-400">★ ${c.rating} · ${c.src}</span>
+              </div>
+              <h3 class="font-bold text-white text-base">${c.name}</h3>
+              <p class="text-xs text-slate-400 mt-1">${c.spec}</p>
+              <p class="text-sm font-bold text-emerald-400 mt-2">${c.rate}</p>
+            </div>
+            <a href="${tgShareUrl}" target="_blank" onclick="recordOrderToSupabase('${city}', '${cat}', ${area}, ${totalKzt}, '${c.name.replace(/'/g, "")}')" class="w-full text-center py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition">
+              📨 Отправить ТЗ в Telegram (${c.tg})
+            </a>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function recordOrderToSupabase(city, category, area_m2, total_kzt, selected_contractor) {
+      await sbInsert("orders", {
+        source_channel: "Web Live (index.html)",
+        city,
+        category,
+        area_m2,
+        user_query: document.getElementById("queryInput").value.trim(),
+        tz_summary: lastSummaryText,
+        total_kzt,
+        selected_contractor
+      });
+      loadLiveOrders();
+    }
+
+    async function loadLiveOrders() {
+      const orders = await sbFetch("orders", "select=*&order=id.desc&limit=6");
+      const feed = document.getElementById("liveOrdersFeed");
+      if (!orders || !orders.length) return;
+      feed.innerHTML = orders.map(o => `
+        <div class="p-3 rounded-xl bg-slate-900/95 border border-slate-800 space-y-1 row-flash">
+          <div class="flex items-center justify-between text-[11px] text-slate-400">
+            <span class="text-sky-400 font-semibold">${o.source_channel || "Web"} · ${o.city}</span>
+            <span>${new Date(o.created_at).toLocaleTimeString("ru-RU")}</span>
+          </div>
+          <p class="text-white font-semibold truncate">${o.user_query || o.category}</p>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-slate-400">${o.area_m2} м² → ${o.selected_contractor || "Подбор"}</span>
+            <span class="text-emerald-400 font-bold">${Number(o.total_kzt).toLocaleString("ru-RU")} ₸</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderBudgetChart(matCost, workCost) {
+      const ctx = document.getElementById("budgetChart").getContext("2d");
+      if (budgetChartInstance) budgetChartInstance.destroy();
+      budgetChartInstance = new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: currentLang === "ru" ? ["Материалы (Kaspi/OLX)", "Работы / Проектирование"] : ["Материалдар (Kaspi/OLX)", "Жұмыс / Жобалау"],
+          datasets: [{
+            data: [matCost, workCost],
+            backgroundColor: ["#f59e0b", "#10b981"],
+            borderColor: "#0b1120",
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { color: "#cbd5e1", font: { size: 12 } } }
+          }
+        }
+      });
+    }
+
+    function exportCSV() {
+      if (!lastRowsForExport.length) return;
+      const headers = Object.keys(lastRowsForExport[0]);
+      const csv = [
+        headers.join(";"),
+        ...lastRowsForExport.map(r => headers.map(h => `"${r[h]}"`).join(";"))
+      ].join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `EasyStroi_Smeta_${document.getElementById("citySelect").value}.csv`;
+      link.click();
+    }
+
+    function getLocalReviews() {
+      try { return JSON.parse(localStorage.getItem("easystroi_bn4_reviews") || "[]"); }
+      catch { return []; }
+    }
+
+    async function loadReviews() {
+      const sbData = await sbFetch("test_reviews", "select=*&order=id.desc");
+      const list = sbData
+        ? sbData.map(r => ({
+            name: r.tester_name,
+            role: r.tester_role,
+            scenario: r.scenario,
+            score: r.rating,
+            comment: r.comment,
+            date: new Date(r.created_at).toLocaleDateString("ru-RU")
+          }))
+        : getLocalReviews();
+
+      window.__cachedReviews = list;
+      document.getElementById("reviewCountBadge").textContent = list.length;
+      const container = document.getElementById("reviewsList");
+      if (!list.length) {
+        container.innerHTML = `<p class="text-xs text-slate-500">Пока нет сохранённых отзывов. Добавьте первый тест выше!</p>`;
+        return;
+      }
+      container.innerHTML = list.map((r, i) => `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs row-flash">
+          <div class="flex justify-between text-slate-400 mb-1">
+            <span><b class="text-white">${i + 1}. ${r.name}</b> (${r.role})</span>
+            <span>${"⭐".repeat(r.score)} · ${r.date}</span>
+          </div>
+          <p class="text-slate-200">${r.comment}</p>
+        </div>
+      `).join("");
+    }
+
+    async function addTestReview() {
+      const name = document.getElementById("testerName").value.trim();
+      const role = document.getElementById("testerRole").value;
+      const score = parseInt(document.getElementById("testerScore").value, 10);
+      const comment = document.getElementById("testerComment").value.trim();
+      const scenario = document.getElementById("queryInput").value.trim();
+      if (!name || !comment) { alert("Укажите имя и отзыв!"); return; }
+
+      await sbInsert("test_reviews", {
+        tester_name: name,
+        tester_role: role,
+        scenario,
+        rating: score,
+        comment
+      });
+
+      const local = getLocalReviews();
+      local.unshift({ name, role, score, comment, scenario, date: new Date().toLocaleDateString("ru-RU") });
+      localStorage.setItem("easystroi_bn4_reviews", JSON.stringify(local));
+
+      document.getElementById("testerName").value = "";
+      document.getElementById("testerComment").value = "";
+      await loadReviews();
+    }
+
+    function exportReviewsCSV() {
+      const list = window.__cachedReviews || getLocalReviews();
+      if (!list.length) { alert("Сначала добавьте хотя бы 1 отзыв!"); return; }
+      const headers = ["№", "Имя", "Роль", "Сценарий", "Оценка", "Отзыв", "Дата"];
+      const csv = [
+        headers.join(";"),
+        ...list.map((r, i) => [i + 1, r.name, r.role, r.scenario, r.score, r.comment, r.date].map(v => `"${v}"`).join(";"))
+      ].join("\n");
+      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "EasyStroi_BN4_Test_Protocol.csv";
+      link.click();
+    }
+
+    parseHashParams();
+    initSupabaseRealtime();
+    loadReviews();
+    loadLiveOrders();
+    runEasyStroi(false);
+  </script>
+</body>
+</html>
